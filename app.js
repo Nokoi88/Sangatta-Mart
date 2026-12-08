@@ -13,7 +13,9 @@
   function show(id){$(id).classList.remove("hidden");}
   function hide(id){$(id).classList.add("hidden");}
   async function request(path, options={}) {
-    const headers={"Content-Type":"application/json",...(options.headers||{})};
+    const headers={...(options.headers||{})};
+    // Jangan kirim Content-Type pada GET: ini mencegah preflight CORS yang tidak diperlukan.
+    if(options.body !== undefined && options.body !== null) headers["Content-Type"]="application/json";
     if(token) headers.Authorization="Bearer "+token;
     let response;
     try { response=await fetch(API+path,{...options,headers}); }
