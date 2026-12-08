@@ -37,3 +37,4 @@ Tahap 6: pengujian keamanan, backup, kebijakan privasi, syarat layanan, dan pelu
 
 Catatan: Direct Upload Pages cocok untuk aset statis. Untuk menjalankan backend/API
 Workers dan database, konfigurasi deployment backend perlu dilakukan terpisah.
+Sangatta Mart - Update Desember 2026
