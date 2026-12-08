@@ -1,0 +1,9 @@
+{
+  "name": "Sangatta Mart",
+  "short_name": "Sangatta Mart",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#f36b21",
+  "description": "Marketplace UMKM Sangatta"
+}

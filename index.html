@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f36b21"><meta name="description" content="Marketplace produk dan jasa UMKM Sangatta.">
+<title>Sangatta Mart — Belanja Lokal</title><link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+ <div class="brand"><span class="brandmark">S</span><div><b>SANGATTA MART</b><small>Belanja lokal, tumbuhkan usaha lokal</small></div></div>
+ <button class="iconbtn" id="cartOpen" aria-label="Keranjang">🛒 <span id="cartCount">0</span></button>
+</header>
+<section class="hero">
+ <div class="hero-copy"><span class="eyebrow">PASAR DIGITAL KOTA SANGATTA</span><h1>Dukung UMKM.<br><em>Belanja dekat.</em></h1><p>Temukan makanan, kebutuhan harian, produk lokal, dan jasa dari pelaku usaha Sangatta.</p></div>
+ <div class="hero-art" aria-hidden="true"><div class="sun"></div><div class="bag">🛍️</div><span class="bubble b1">Produk lokal</span><span class="bubble b2">#BanggaSangatta</span></div>
+</section>
+<main>
+ <div class="searchrow"><label class="search"><span>⌕</span><input id="search" placeholder="Cari produk atau nama toko..." autocomplete="off"></label><button class="filterbtn" id="clearSearch">Reset</button></div>
+ <section class="categories"><div class="sectionhead"><h2>Kategori</h2><span>Jelajahi kebutuhanmu</span></div><div id="categories" class="catgrid"></div></section>
+ <section class="products"><div class="sectionhead"><div><h2>Produk pilihan</h2><span id="resultInfo">Pilihan UMKM Sangatta</span></div><select id="sort"><option value="featured">Unggulan</option><option value="low">Harga terendah</option><option value="high">Harga tertinggi</option><option value="name">Nama A–Z</option></select></div><div id="productGrid" class="productgrid"></div><div id="empty" class="empty hidden">Produk tidak ditemukan. Coba kata kunci lain.</div></section>
+ <section class="join"><div><span class="eyebrow">PUNYA USAHA DI SANGATTA?</span><h2>Jualanmu layak dikenal lebih luas.</h2><p>Daftarkan toko dan tampilkan produkmu di Sangatta Mart.</p></div><button class="primary" id="sellerOpen">Daftar sebagai penjual</button></section>
+</main>
+<footer><b>SANGATTA MART</b><p>Marketplace lokal untuk UMKM Sangatta Utara & Sangatta Selatan.</p><small>Versi awal · Data contoh · © 2026 Sangatta Mart</small></footer>
+<div class="overlay hidden" id="overlay"></div>
+<aside class="drawer hidden" id="cartDrawer"><div class="drawerhead"><h2>Keranjang</h2><button class="close" data-close>✕</button></div><div id="cartItems"></div><div class="cartfoot"><div class="total"><span>Total</span><b id="cartTotal">Rp0</b></div><button class="primary full" id="checkout">Lanjut ke WhatsApp</button><small>Pesanan akan dikirim ke nomor WhatsApp toko pada produk. Pastikan nomor toko sudah benar.</small></div></aside>
+<dialog id="productDialog"><button class="close dialogclose" data-dialog-close>✕</button><div id="productDetail"></div></dialog>
+<dialog id="sellerDialog"><button class="close dialogclose" data-dialog-close>✕</button><span class="eyebrow">MITRA SANGATTA MART</span><h2>Daftarkan tokomu</h2><p>Isi data awal. Untuk versi demo, data akan tersimpan di perangkat ini.</p><form id="sellerForm"><label>Nama pemilik<input required name="owner" placeholder="Nama kamu"></label><label>Nama toko<input required name="shop" placeholder="Contoh: Dapur Bunda"></label><label>Jenis usaha<select name="type"><option>Makanan & Minuman</option><option>Fashion</option><option>Sembako</option><option>Elektronik</option><option>Jasa</option><option>Lainnya</option></select></label><label>Nomor WhatsApp<input required name="wa" inputmode="tel" placeholder="08xxxxxxxxxx"></label><label>Alamat / wilayah<input required name="area" placeholder="Sangatta Utara / Selatan"></label><button class="primary full">Simpan pendaftaran</button></form><p id="sellerMsg" class="notice"></p></dialog>
+<script src="app.js"></script>
+</body></html>
