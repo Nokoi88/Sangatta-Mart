@@ -1,350 +1,103 @@
+(() => {
+  "use strict";
+  const API = "https://sangatta-mart-api.nokoiproject.workers.dev/api";
+  const $ = (id) => document.getElementById(id);
+  let token = localStorage.getItem("sm-token") || "";
+  let currentUser = null, categories = [], products = [], activeCategory = "Semua";
+  let cart = JSON.parse(localStorage.getItem("sm-cart") || "[]");
+  let authMode = "login";
 
-const API = "https://sangatta-mart-api.nokoiproject.workers.dev";
-
-let products = [];
-let cats = [["Semua", "✨"]];
-let active = "Semua";
-let cart = JSON.parse(localStorage.getItem("sm-cart") || "{}");
-
-const rupiah = n => "Rp" + Number(n).toLocaleString("id-ID");
-const $ = id => document.getElementById(id);
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  })[char]);
-}
-
-// Mengambil kategori dan produk dari database D1
-async function loadData() {
-  try {
-    const [catRes, productRes] = await Promise.all([
-      fetch(API + "/api/categories"),
-      fetch(API + "/api/products")
-    ]);
-
-    if (!catRes.ok || !productRes.ok) {
-      throw new Error("Server API tidak merespons dengan benar");
-    }
-
-    const catData = await catRes.json();
-    const productData = await productRes.json();
-
-    if (!catData.success || !productData.success) {
-      throw new Error("Data API tidak valid");
-    }
-
-    cats = [
-      ["Semua", "✨"],
-      ...catData.data.map(c => [c.name, c.icon || "📦"])
-    ];
-
-    products = productData.data.map(p => ({
-      id: Number(p.id),
-      name: p.name,
-      shop: p.shop_name || "Toko Sangatta",
-      category: p.category || "Lainnya",
-      price: Number(p.price),
-      emoji: "📦",
-      area: "Sangatta",
-      desc: p.description || "Produk UMKM Sangatta",
-      wa: ""
-    }));
-
-    // Hapus produk lama dari keranjang jika sudah tidak tersedia
-    cart = Object.fromEntries(
-      Object.entries(cart).filter(([id]) =>
-        products.some(p => p.id === Number(id))
-      )
-    );
-
-    save();
-    return true;
-
-  } catch (error) {
-    console.error("Gagal mengambil data:", error);
-    alert("Gagal terhubung ke server Sangatta Mart. Periksa koneksi internet.");
-    return false;
+  const money = n => new Intl.NumberFormat("id-ID",{style:"currency",currency:"IDR",maximumFractionDigits:0}).format(Number(n)||0);
+  const safe = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  function toast(msg){const el=$("toast");el.textContent=msg;el.classList.remove("hidden");setTimeout(()=>el.classList.add("hidden"),2800);}
+  function show(id){$(id).classList.remove("hidden");}
+  function hide(id){$(id).classList.add("hidden");}
+  async function request(path, options={}) {
+    const headers={"Content-Type":"application/json",...(options.headers||{})};
+    if(token) headers.Authorization="Bearer "+token;
+    let response;
+    try { response=await fetch(API+path,{...options,headers}); }
+    catch(e){throw new Error("Tidak dapat terhubung ke server. Periksa koneksi internet.");}
+    let data={}; try{data=await response.json();}catch{}
+    if(!response.ok || data.success===false) throw new Error(data.message || "Permintaan gagal ("+response.status+").");
+    return data;
   }
-}
-
-function renderCats() {
-  $("categories").innerHTML = cats.map(([c, e]) =>
-    `<button class="cat ${active === c ? "active" : ""}" data-cat="${escapeHTML(c)}">
-      <span class="emoji">${escapeHTML(e)}</span>
-      <b>${escapeHTML(c)}</b>
-    </button>`
-  ).join("");
-
-  document.querySelectorAll("[data-cat]").forEach(b => {
-    b.onclick = () => {
-      active = b.dataset.cat;
-      renderCats();
-      renderProducts();
-    };
+  function setToken(value){token=value||"";if(token)localStorage.setItem("sm-token",token);else localStorage.removeItem("sm-token");}
+  async function loadAccount(){
+    if(!token){currentUser=null;updateAccountButton();return;}
+    try{const d=await request("/me");currentUser=d.user||d.data||null;}
+    catch(e){setToken("");currentUser=null;}
+    updateAccountButton();
+  }
+  function updateAccountButton(){ $("accountBtn").textContent=currentUser ? (currentUser.name||"Akun")+" · Keluar" : "Masuk / Daftar"; }
+  async function loadCatalog(){
+    try{
+      const [c,p]=await Promise.all([request("/categories"),request("/products")]);
+      categories=c.data||[];products=p.data||[];
+      renderCategories();renderProducts();
+    }catch(e){$("categories").innerHTML='<p class="muted">Kategori belum dapat dimuat.</p>';$("productGrid").innerHTML="";$("emptyProducts").classList.remove("hidden");toast(e.message);}
+  }
+  function renderCategories(){
+    const names=["Semua",...categories.map(x=>x.name).filter(Boolean)];
+    $("categories").innerHTML=names.map(n=>`<button class="category-chip ${n===activeCategory?"active":""}" data-category="${safe(n)}">${safe(n)}</button>`).join("");
+    $("categories").querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{activeCategory=b.dataset.category;renderCategories();renderProducts();}));
+  }
+  function renderProducts(){
+    const q=$("searchInput").value.trim().toLowerCase(),sort=$("sortSelect").value;
+    let list=products.filter(p=>(activeCategory==="Semua"||p.category_name===activeCategory||p.category===activeCategory)&&(`${p.name||""} ${p.shop_name||""} ${p.description||""}`).toLowerCase().includes(q));
+    if(sort==="low")list.sort((a,b)=>a.price-b.price);if(sort==="high")list.sort((a,b)=>b.price-a.price);
+    $("productGrid").innerHTML=list.map(p=>`<article class="product-card">
+      <div class="product-image">${p.image_url?`<img src="${safe(p.image_url)}" alt="${safe(p.name)}" loading="lazy" onerror="this.remove()">`:"🛍️"}</div>
+      <div class="product-info"><h3>${safe(p.name)}</h3><p>${safe(p.shop_name||"UMKM Sangatta")}</p><p>${safe(p.area||"Sangatta")}</p><div class="price">${money(p.price)}</div><p>Stok: ${Number(p.stock)||0}</p><button class="small-btn" data-add="${safe(p.id)}" ${Number(p.stock)<=0?"disabled":""}>Tambah ke keranjang</button></div>
+    </article>`).join("");
+    $("emptyProducts").classList.toggle("hidden",list.length>0);
+    $("productGrid").querySelectorAll("[data-add]").forEach(b=>b.addEventListener("click",()=>addCart(b.dataset.add)));
+  }
+  function saveCart(){localStorage.setItem("sm-cart",JSON.stringify(cart));$("cartCount").textContent=cart.reduce((n,x)=>n+x.qty,0);}
+  function addCart(id){const p=products.find(x=>String(x.id)===String(id));if(!p)return;const row=cart.find(x=>String(x.id)===String(id));if(row)row.qty++;else cart.push({id:p.id,name:p.name,price:p.price,qty:1,whatsapp:p.whatsapp||"",shop_name:p.shop_name||""});saveCart();toast("Produk ditambahkan ke keranjang.");}
+  function renderCart(){
+    $("cartItems").innerHTML=cart.length?cart.map((x,i)=>`<div class="cart-line"><span>${safe(x.name)} × ${x.qty}<br><b>${money(x.price*x.qty)}</b></span><button data-remove="${i}">Hapus</button></div>`).join(""):'<p class="muted">Keranjang masih kosong.</p>';
+    $("cartTotal").textContent=money(cart.reduce((n,x)=>n+x.price*x.qty,0));
+    $("cartItems").querySelectorAll("[data-remove]").forEach(b=>b.addEventListener("click",()=>{cart.splice(Number(b.dataset.remove),1);saveCart();renderCart();}));
+  }
+  function openAuth(mode="login"){authMode=mode;updateAuthMode();show("authModal");$("authMessage").textContent="";}
+  function updateAuthMode(){
+    const reg=authMode==="register";$("authTitle").textContent=reg?"Buat akun Sangatta Mart":"Masuk ke akun";
+    $("nameLabel").classList.toggle("hidden",!reg);$("authName").required=reg;
+    $("authPassword").autocomplete=reg?"new-password":"current-password";
+    $("authSubmit").textContent=reg?"Daftar":"Masuk";
+    $("loginTab").classList.toggle("active",!reg);$("registerTab").classList.toggle("active",reg);
+  }
+  $("loginTab").onclick=()=>{authMode="login";updateAuthMode();};
+  $("registerTab").onclick=()=>{authMode="register";updateAuthMode();};
+  $("authForm").addEventListener("submit",async e=>{
+    e.preventDefault();const msg=$("authMessage");msg.textContent="Memproses…";
+    const body=authMode==="register"?{name:$("authName").value.trim(),phone:$("authPhone").value.trim(),password:$("authPassword").value}:{phone:$("authPhone").value.trim(),password:$("authPassword").value};
+    try{const d=await request(authMode==="register"?"/register":"/login",{method:"POST",body:JSON.stringify(body)});
+      setToken(d.token);currentUser=d.user||null;await loadAccount();hide("authModal");$("authForm").reset();toast(authMode==="register"?"Pendaftaran berhasil.":"Berhasil masuk.");
+    }catch(err){msg.textContent=err.message;}
   });
-}
-
-function renderProducts() {
-  const q = $("search").value.toLowerCase();
-
-  let list = products.filter(p =>
-    (active === "Semua" || p.category === active) &&
-    [p.name, p.shop, p.category, p.area]
-      .join(" ")
-      .toLowerCase()
-      .includes(q)
-  );
-
-  const sort = $("sort").value;
-
-  if (sort === "low") list.sort((a, b) => a.price - b.price);
-  if (sort === "high") list.sort((a, b) => b.price - a.price);
-  if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
-
-  $("resultInfo").textContent = list.length + " produk ditemukan";
-  $("empty").classList.toggle("hidden", list.length > 0);
-
-  $("productGrid").innerHTML = list.map(p => `
-    <article class="product">
-      <div class="photo">
-        <small>${escapeHTML(p.category)}</small>
-        ${p.emoji}
-      </div>
-      <div class="pbody">
-        <span class="shop">${escapeHTML(p.shop)}</span>
-        <h3>${escapeHTML(p.name)}</h3>
-        <div class="price">${rupiah(p.price)}</div>
-        <div class="meta">
-          <span>📍 ${escapeHTML(p.area)}</span>
-          <span>★ Baru</span>
-        </div>
-        <button class="add" data-add="${p.id}">+ Keranjang</button>
-        <button class="add" style="margin-top:6px;background:white"
-          data-detail="${p.id}">Lihat detail</button>
-      </div>
-    </article>
-  `).join("");
-
-  document.querySelectorAll("[data-add]").forEach(b => {
-    b.onclick = () => add(Number(b.dataset.add));
+  $("accountBtn").onclick=async()=>{if(currentUser){try{await request("/logout",{method:"POST",body:"{}"});}catch{}setToken("");currentUser=null;updateAccountButton();toast("Kamu sudah keluar.");}else openAuth("login");};
+  $("sellerBtn").onclick=()=>{if(!currentUser){openAuth("login");toast("Masuk atau daftar akun terlebih dahulu.");return;}show("sellerModal");};
+  $("sellerForm").addEventListener("submit",async e=>{
+    e.preventDefault();$("sellerMessage").textContent="Mengirim pengajuan…";
+    const body={name:$("shopName").value.trim(),description:$("shopDescription").value.trim(),address:$("shopAddress").value.trim(),area:$("shopArea").value.trim(),whatsapp:$("shopWhatsapp").value.trim()};
+    try{await request("/shops/apply",{method:"POST",body:JSON.stringify(body)});$("sellerMessage").textContent="Pengajuan toko berhasil dikirim dan menunggu persetujuan admin.";$("sellerForm").reset();}
+    catch(err){$("sellerMessage").textContent=err.message;}
   });
-
-  document.querySelectorAll("[data-detail]").forEach(b => {
-    b.onclick = () => detail(Number(b.dataset.detail));
-  });
-}
-
-function save() {
-  localStorage.setItem("sm-cart", JSON.stringify(cart));
-
-  $("cartCount").textContent = Object.values(cart)
-    .reduce((a, b) => a + b, 0);
-}
-
-function add(id) {
-  const product = products.find(p => p.id === id);
-  if (!product) return;
-
-  cart[id] = (cart[id] || 0) + 1;
-  save();
-  renderCart();
-
-  $("cartOpen").animate(
-    [
-      { transform: "scale(1)" },
-      { transform: "scale(1.12)" },
-      { transform: "scale(1)" }
-    ],
-    { duration: 250 }
-  );
-}
-
-function renderCart() {
-  const entries = Object.entries(cart).filter(([id, n]) =>
-    Number(n) > 0 && products.some(p => p.id === Number(id))
-  );
-
-  $("cartItems").innerHTML = entries.length
-    ? entries.map(([id, n]) => {
-        const p = products.find(x => x.id === Number(id));
-
-        return `
-          <div class="cartrow">
-            <div class="cartemoji">${p.emoji}</div>
-            <div>
-              <b>${escapeHTML(p.name)}</b>
-              <small>${rupiah(p.price)} · ${escapeHTML(p.shop)}</small>
-            </div>
-            <div class="qty">
-              <button data-dec="${id}">−</button>
-              ${n}
-              <button data-inc="${id}">+</button>
-            </div>
-          </div>
-        `;
-      }).join("")
-    : "<p style='color:#888;text-align:center;padding:35px 0'>Keranjang masih kosong.</p>";
-
-  const total = entries.reduce((sum, [id, n]) => {
-    const p = products.find(x => x.id === Number(id));
-    return sum + p.price * Number(n);
-  }, 0);
-
-  $("cartTotal").textContent = rupiah(total);
-
-  document.querySelectorAll("[data-dec]").forEach(b => {
-    b.onclick = () => {
-      const id = b.dataset.dec;
-      cart[id]--;
-
-      if (cart[id] <= 0) delete cart[id];
-
-      save();
-      renderCart();
-    };
-  });
-
-  document.querySelectorAll("[data-inc]").forEach(b => {
-    b.onclick = () => {
-      const id = b.dataset.inc;
-      cart[id]++;
-      save();
-      renderCart();
-    };
-  });
-}
-
-function drawer(open) {
-  $("overlay").classList.toggle("hidden", !open);
-  $("cartDrawer").classList.toggle("hidden", !open);
-
-  if (open) renderCart();
-}
-
-function detail(id) {
-  const p = products.find(x => x.id === id);
-  if (!p) return;
-
-  $("productDetail").innerHTML = `
-    <div class="detailemoji">${p.emoji}</div>
-    <p class="eyebrow">${escapeHTML(p.category)} · ${escapeHTML(p.area)}</p>
-    <h2>${escapeHTML(p.name)}</h2>
-    <p class="detailprice">${rupiah(p.price)}</p>
-    <p><b>${escapeHTML(p.shop)}</b></p>
-    <p class="detaildesc">${escapeHTML(p.desc)}</p>
-    <button class="primary full" id="detailAdd">
-      Tambah ke keranjang
-    </button>
-  `;
-
-  $("productDialog").showModal();
-
-  $("detailAdd").onclick = () => {
-    add(id);
-    $("productDialog").close();
+  $("cartBtn").onclick=()=>{renderCart();show("cartModal");};
+  $("checkoutBtn").onclick=()=>{
+    if(!cart.length){toast("Keranjang masih kosong.");return;}
+    const numbers=[...new Set(cart.map(x=>String(x.whatsapp||"").replace(/\D/g,"")).filter(Boolean))];
+    if(numbers.length!==1){toast("Produk harus berasal dari satu toko dengan nomor WhatsApp yang tersedia.");return;}
+    const lines=cart.map(x=>`- ${x.name} x${x.qty}: ${money(x.price*x.qty)}`).join("\n");
+    const total=cart.reduce((n,x)=>n+x.price*x.qty,0);
+    const text=encodeURIComponent(`Halo, saya ingin memesan:\n${lines}\n\nTotal: ${money(total)}`);
+    window.open("https://wa.me/"+numbers[0]+"?text="+text,"_blank","noopener");
   };
-}
-
-// Pencarian dan pengurutan
-$("search").oninput = renderProducts;
-$("sort").onchange = renderProducts;
-
-$("clearSearch").onclick = () => {
-  $("search").value = "";
-  active = "Semua";
-  renderCats();
-  renderProducts();
-};
-
-// Keranjang
-$("cartOpen").onclick = () => drawer(true);
-$("overlay").onclick = () => drawer(false);
-
-document.querySelectorAll("[data-close]").forEach(b => {
-  b.onclick = () => drawer(false);
-});
-
-document.querySelectorAll("[data-dialog-close]").forEach(b => {
-  b.onclick = () => b.closest("dialog").close();
-});
-
-// Checkout sementara
-$("checkout").onclick = () => {
-  const rows = Object.entries(cart).filter(([id, n]) =>
-    Number(n) > 0 && products.some(p => p.id === Number(id))
-  );
-
-  if (!rows.length) {
-    alert("Keranjang masih kosong.");
-    return;
-  }
-
-  const shops = [
-    ...new Set(rows.map(([id]) =>
-      products.find(p => p.id === Number(id)).shop
-    ))
-  ];
-
-  alert(
-    "Checkout online belum diaktifkan. " +
-    "Produk dari toko: " + shops.join(", ") +
-    ". Fitur transaksi akan disambungkan pada tahap berikutnya."
-  );
-};
-
-// Pendaftaran penjual sementara
-$("sellerOpen").onclick = () =>
-  $("sellerDialog").showModal();
-
-$("sellerForm").onsubmit = e => {
-  e.preventDefault();
-
-  const data = Object.fromEntries(new FormData(e.target));
-
-  const arr = JSON.parse(
-    localStorage.getItem("sm-sellers") || "[]"
-  );
-
-  arr.push({
-    ...data,
-    createdAt: new Date().toISOString()
-  });
-
-  localStorage.setItem("sm-sellers", JSON.stringify(arr));
-
-  $("sellerMsg").textContent =
-    "Pendaftaran demo tersimpan di perangkat ini. " +
-    "Pendaftaran online akan diaktifkan setelah backend penjual selesai.";
-
-  e.target.reset();
-};
-
-// Jalankan website setelah mengambil data dari API
-async function startApp() {
-  const success = await loadData();
-
-  renderCats();
-  renderProducts();
-  save();
-  renderCart();
-
-  if (!success) {
-    $("resultInfo").textContent = "Gagal memuat produk";
-  }
-}
-
-startApp();
-
-// Service worker untuk PWA
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(error => {
-      console.error("Service worker gagal:", error);
-    });
-  });
-}
+  $("searchBtn").onclick=renderProducts;$("searchInput").addEventListener("input",renderProducts);$("sortSelect").onchange=renderProducts;
+  document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>hide(b.dataset.close));
+  document.querySelectorAll(".overlay").forEach(o=>o.addEventListener("click",e=>{if(e.target===o)hide(o.id);}));
+  saveCart();loadAccount().then(loadCatalog);
+  if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+})();
