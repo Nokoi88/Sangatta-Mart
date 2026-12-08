@@ -1,5 +1,4 @@
-
-const CACHE = "sangatta-mart-v2";
+const CACHE = "sangatta-mart-v3";
 
 const ASSETS = [
   "./",
@@ -20,8 +19,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys
-          .filter((key) => key !== CACHE)
+        keys.filter((key) => key.startsWith("sangatta-mart-") && key !== CACHE)
           .map((key) => caches.delete(key))
       )
     )
@@ -30,21 +28,23 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
+  const request = event.request;
+  const url = new URL(request.url);
 
+  // Jangan intersep API Worker. Biarkan browser menghubungi API langsung.
+  if (url.origin !== self.location.origin) return;
+  if (request.method !== "GET") return;
+
+  // Cache hanya aset frontend pada domain website ini.
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => {
-            cache.put(event.request, copy);
-          });
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request).then(
-        (cached) => cached || caches.match("./index.html")
-      ))
+    fetch(request).then((response) => {
+      if (response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put(request, copy));
+      }
+      return response;
+    }).catch(() =>
+      caches.match(request).then((cached) => cached || caches.match("./index.html"))
+    )
   );
 });
